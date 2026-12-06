@@ -285,7 +285,7 @@ source .venv/bin/activate
 uvicorn main:app --reload
 ```
 
-- `main` = the file `main.py`
+- `main` = the file `main.py`  
 - `app` = the `app = FastAPI(...)` variable inside `main.py`
 - `--reload` = auto-restarts on file save (just like `nodemon`)
 

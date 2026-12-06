@@ -1,7 +1,24 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
+from beanie import PydanticObjectId
 from pydantic import BaseModel
 
-app = FastAPI(title="VidyaSetu Starter API", version="0.1.0")
+from database import connect_to_mongo
+from models import Student
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    client = await connect_to_mongo()
+    yield
+    await client.close()
+
+
+app = FastAPI(
+    title="VidyaSetu Starter API",
+    version="0.2.0",
+    lifespan=lifespan,
+)
 
 
 class StudentCreate(BaseModel):
@@ -10,42 +27,41 @@ class StudentCreate(BaseModel):
     stream: str | None = None
 
 
-students_db = [
-    {"id": 1, "name": "Aarav Sharma", "class_name": "11", "stream": "Science"},
-    {"id": 2, "name": "Diya Patel", "class_name": "10", "stream": None},
-]
-
-
 @app.get("/")
-def health_check():
-    return {"status": "ok", "message": "FastAPI server is running!"}
+async def health_check():
+    return {"status": "ok", "message": "FastAPI + MongoDB (Beanie) server is running!"}
 
 
 @app.get("/students")
-def get_students(class_name: str | None = None):
+async def get_students(class_name: str | None = None):
     if class_name is None:
-        return {"students": students_db}
+        students = await Student.find_all().to_list()
+    else:
+        students = await Student.find(Student.class_name == class_name).to_list()
 
-    filtered = [s for s in students_db if s["class_name"] == class_name]
-    return {"students": filtered}
+    return {"students": students}
 
 
 @app.get("/students/{student_id}")
-def get_student(student_id: int):
-    for student in students_db:
-        if student["id"] == student_id:
-            return student
+async def get_student(student_id: str):
+    try:
+        object_id = PydanticObjectId(student_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid student ID format")
 
-    raise HTTPException(status_code=404, detail="Student not found")
+    student = await Student.get(object_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    return student
 
 
 @app.post("/students", status_code=201)
-def create_student(payload: StudentCreate):
-    new_student = {
-        "id": len(students_db) + 1,
-        "name": payload.name,
-        "class_name": payload.class_name,
-        "stream": payload.stream,
-    }
-    students_db.append(new_student)
-    return new_student
+async def create_student(payload: StudentCreate):
+    student = Student(
+        name=payload.name,
+        class_name=payload.class_name,
+        stream=payload.stream,
+    )
+    await student.insert()
+    return student
