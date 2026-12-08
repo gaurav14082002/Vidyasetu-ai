@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from beanie import PydanticObjectId
 from pydantic import BaseModel
-
+from routes.uploadPdf import router as pdf_router
 from database import connect_to_mongo
 from models import Student
 
@@ -26,6 +26,7 @@ class StudentCreate(BaseModel):
     class_name: str
     stream: str | None = None
 
+app.include_router(pdf_router)
 
 @app.get("/")
 async def health_check():
